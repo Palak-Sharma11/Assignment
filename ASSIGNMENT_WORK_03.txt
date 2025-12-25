@@ -1,0 +1,211 @@
+---------------------------------------------------------
+-- 1. TABLES
+---------------------------------------------------------
+
+-- STUDENTS TABLE
+CREATE TABLE students (
+    student_id NUMBER PRIMARY KEY,
+    student_name VARCHAR2(100),
+    class VARCHAR2(20),
+    roll_no NUMBER
+);
+
+-- SUBJECTS TABLE
+CREATE TABLE subjects (
+    subject_id NUMBER PRIMARY KEY,
+    subject_name VARCHAR2(50)
+);
+
+-- MARKS TABLE
+CREATE TABLE marks (
+    mark_id NUMBER PRIMARY KEY,
+    student_id NUMBER,
+    subject_id NUMBER,
+    marks_obtained NUMBER,
+    CONSTRAINT fk_student
+        FOREIGN KEY (student_id)
+        REFERENCES students(student_id),
+    CONSTRAINT fk_subject
+        FOREIGN KEY (subject_id)
+        REFERENCES subjects(subject_id)
+);
+
+-- RESULTS TABLE
+CREATE TABLE results (
+    result_id NUMBER PRIMARY KEY,
+    student_id NUMBER,
+    total_marks NUMBER,
+    percentage NUMBER(5,2),
+    grade VARCHAR2(2),
+    status VARCHAR2(10),
+    rank NUMBER,
+    CONSTRAINT fk_student_result
+        FOREIGN KEY (student_id)
+        REFERENCES students(student_id)
+);
+
+---------------------------------------------------------
+-- 2. SEQUENCES
+---------------------------------------------------------
+CREATE SEQUENCE seq_student START WITH 101 INCREMENT BY 1;
+CREATE SEQUENCE seq_subject START WITH 1 INCREMENT BY 1;
+CREATE SEQUENCE seq_mark START WITH 1 INCREMENT BY 1;
+CREATE SEQUENCE seq_result START WITH 1 INCREMENT BY 1;
+
+---------------------------------------------------------
+-- 3. FUNCTION: GRADE CALCULATION
+---------------------------------------------------------
+CREATE OR REPLACE FUNCTION calculate_grade(
+    p_percentage NUMBER
+) RETURN VARCHAR2
+IS
+BEGIN
+    IF p_percentage >= 90 THEN
+        RETURN 'A+';
+    ELSIF p_percentage >= 75 THEN
+        RETURN 'A';
+    ELSIF p_percentage >= 60 THEN
+        RETURN 'B';
+    ELSIF p_percentage >= 50 THEN
+        RETURN 'C';
+    ELSE
+        RETURN 'F';
+    END IF;
+END;
+/
+
+---------------------------------------------------------
+-- 4. PROCEDURE: PROCESS RESULTS
+---------------------------------------------------------
+CREATE OR REPLACE PROCEDURE process_results AS
+    v_student_id students.student_id%TYPE;
+    v_total NUMBER;
+    v_percentage NUMBER(5,2);
+    v_grade VARCHAR2(2);
+    v_status VARCHAR2(10);
+BEGIN
+    FOR rec IN (SELECT student_id FROM students) LOOP
+        v_student_id := rec.student_id;
+
+        -- Calculate total marks
+        SELECT SUM(marks_obtained) INTO v_total
+        FROM marks
+        WHERE student_id = v_student_id;
+
+        -- Calculate percentage (assuming each subject is 100 marks)
+        SELECT (SUM(marks_obtained)/COUNT(*)*100) INTO v_percentage
+        FROM marks
+        WHERE student_id = v_student_id;
+
+        -- Calculate grade
+        v_grade := calculate_grade(v_percentage);
+
+        -- Determine pass/fail
+        IF v_percentage >= 50 THEN
+            v_status := 'Pass';
+        ELSE
+            v_status := 'Fail';
+        END IF;
+
+        -- Insert/update into results table
+        MERGE INTO results r
+        USING (SELECT v_student_id AS student_id FROM dual) s
+        ON (r.student_id = s.student_id)
+        WHEN MATCHED THEN
+          UPDATE SET r.total_marks = v_total,
+                     r.percentage = v_percentage,
+                     r.grade = v_grade,
+                     r.status = v_status
+        WHEN NOT MATCHED THEN
+          INSERT (result_id, student_id, total_marks, percentage, grade, status)
+          VALUES (seq_result.NEXTVAL, v_student_id, v_total, v_percentage, v_grade, v_status);
+    END LOOP;
+    COMMIT;
+END;
+/
+
+---------------------------------------------------------
+-- 5. TRIGGER: AUTO PROCESS RESULTS AFTER MARKS INSERT
+---------------------------------------------------------
+CREATE OR REPLACE TRIGGER trg_marks_after_insert
+AFTER INSERT ON marks
+FOR EACH ROW
+BEGIN
+    process_results;
+END;
+/
+
+---------------------------------------------------------
+-- 6. CURSOR: RANK GENERATION
+---------------------------------------------------------
+DECLARE
+    CURSOR c_rank IS
+        SELECT student_id, total_marks
+        FROM results
+        ORDER BY total_marks DESC;
+
+    v_rank NUMBER := 1;
+BEGIN
+    FOR rec IN c_rank LOOP
+        UPDATE results
+        SET rank = v_rank
+        WHERE student_id = rec.student_id;
+        v_rank := v_rank + 1;
+    END LOOP;
+    COMMIT;
+END;
+/
+
+---------------------------------------------------------
+-- 7. TEST DATA
+---------------------------------------------------------
+
+-- STUDENTS
+INSERT INTO students VALUES(seq_student.NEXTVAL, 'Amit Sharma', '10th', 1);
+INSERT INTO students VALUES(seq_student.NEXTVAL, 'Neha Verma', '10th', 2);
+INSERT INTO students VALUES(seq_student.NEXTVAL, 'Rohit Singh', '10th', 3);
+INSERT INTO students VALUES(seq_student.NEXTVAL, 'Priya Mehta', '10th', 4);
+INSERT INTO students VALUES(seq_student.NEXTVAL, 'Karan Patel', '10th', 5);
+
+-- SUBJECTS
+INSERT INTO subjects VALUES(seq_subject.NEXTVAL, 'Math');
+INSERT INTO subjects VALUES(seq_subject.NEXTVAL, 'Science');
+INSERT INTO subjects VALUES(seq_subject.NEXTVAL, 'English');
+INSERT INTO subjects VALUES(seq_subject.NEXTVAL, 'History');
+INSERT INTO subjects VALUES(seq_subject.NEXTVAL, 'Geography');
+
+-- MARKS (5 students x 5 subjects)
+INSERT INTO marks VALUES(seq_mark.NEXTVAL, 101, 1, 95);
+INSERT INTO marks VALUES(seq_mark.NEXTVAL, 101, 2, 88);
+INSERT INTO marks VALUES(seq_mark.NEXTVAL, 101, 3, 92);
+INSERT INTO marks VALUES(seq_mark.NEXTVAL, 101, 4, 85);
+INSERT INTO marks VALUES(seq_mark.NEXTVAL, 101, 5, 90);
+
+INSERT INTO marks VALUES(seq_mark.NEXTVAL, 102, 1, 75);
+INSERT INTO marks VALUES(seq_mark.NEXTVAL, 102, 2, 65);
+INSERT INTO marks VALUES(seq_mark.NEXTVAL, 102, 3, 70);
+INSERT INTO marks VALUES(seq_mark.NEXTVAL, 102, 4, 60);
+INSERT INTO marks VALUES(seq_mark.NEXTVAL, 102, 5, 68);
+
+INSERT INTO marks VALUES(seq_mark.NEXTVAL, 103, 1, 45);
+INSERT INTO marks VALUES(seq_mark.NEXTVAL, 103, 2, 50);
+INSERT INTO marks VALUES(seq_mark.NEXTVAL, 103, 3, 48);
+INSERT INTO marks VALUES(seq_mark.NEXTVAL, 103, 4, 42);
+INSERT INTO marks VALUES(seq_mark.NEXTVAL, 103, 5, 50);
+
+INSERT INTO marks VALUES(seq_mark.NEXTVAL, 104, 1, 85);
+INSERT INTO marks VALUES(seq_mark.NEXTVAL, 104, 2, 80);
+INSERT INTO marks VALUES(seq_mark.NEXTVAL, 104, 3, 75);
+INSERT INTO marks VALUES(seq_mark.NEXTVAL, 104, 4, 78);
+INSERT INTO marks VALUES(seq_mark.NEXTVAL, 104, 5, 82);
+
+INSERT INTO marks VALUES(seq_mark.NEXTVAL, 105, 1, 60);
+INSERT INTO marks VALUES(seq_mark.NEXTVAL, 105, 2, 55);
+INSERT INTO marks VALUES(seq_mark.NEXTVAL, 105, 3, 65);
+INSERT INTO marks VALUES(seq_mark.NEXTVAL, 105, 4, 70);
+INSERT INTO marks VALUES(seq_mark.NEXTVAL, 105, 5, 62);
+
+---------------------------------------------------------
+-- 8. VIEW RESULTS
+---------------------------------------------------------
+SELECT * FROM results ORDER BY rank;

@@ -1,0 +1,224 @@
+------------CUSTOMER TABLE---------------
+
+CREATE TABLE customer(
+   cust_id NUMBER PRIMARY KEY,
+   cust_name VARCHAR2(100),
+   phone_no VARCHAR2(15),
+   email  VARCHAR2(100)
+);
+----------ACCOUNT TABLE---------------------
+CREATE TABLE accounts(
+   acc_id NUMBER PRIMARY KEY,
+   cust_id NUMBER,
+   acc_balance NUMBER default 0,
+   CONSTRAINT fk_customer
+      FOREIGN KEY (cust_id)
+      REFERENCES customer(cust_id)
+);
+---------------TRANSACTION TABLE-------------------
+CREATE TABLE transactions(
+    tran_id NUMBER PRIMARY KEY,
+    tran_type VARCHAR2(20),
+    acc_id NUMBER,
+    amount NUMBER,
+    tran_date DATE default SYSDATE,
+    CONSTRAINT fk_accounts
+    FOREIGN KEY (acc_id)
+    REFERENCES accounts(acc_id)
+);
+----------SEQUENCES CREACTION---------------
+CREATE SEQUENCE seq_cust_id
+   START WITH 1 
+   INCREMENT BY 1;
+
+
+CREATE SEQUENCE seq_acc_id
+   START WITH 1001 
+   INCREMENT BY 1;
+   
+   
+CREATE SEQUENCE seq_trans_id
+   START WITH 1 
+   INCREMENT BY 1;
+
+------------END SEQUENCES---------------------
+
+-----------INSERTION IN CUSTOMER TABLE------------------
+
+INSERT INTO customer VALUES (seq_cust_id.NEXTVAL, 'Amit Sharma', '9876543210', 'amit@gmail.com');
+INSERT INTO customer VALUES (seq_cust_id.NEXTVAL, 'Neha Verma', '9123456789', 'neha@gmail.com');
+INSERT INTO customer VALUES (seq_cust_id.NEXTVAL, 'Rohit Singh', '9988776655', 'rohit@gmail.com');
+INSERT INTO customer VALUES (seq_cust_id.NEXTVAL, 'Priya Mehta', '9876123456', 'priya@gmail.com');
+INSERT INTO customer VALUES (seq_cust_id.NEXTVAL, 'Karan Patel', '9012345678', 'karan@gmail.com');
+INSERT INTO customer VALUES (seq_cust_id.NEXTVAL, 'Sneha Joshi', '9345678123', 'sneha@gmail.com');
+INSERT INTO customer VALUES (seq_cust_id.NEXTVAL, 'Vikas Gupta', '9456123789', 'vikas@gmail.com');
+INSERT INTO customer VALUES (seq_cust_id.NEXTVAL, 'Anjali Rao', '9567812345', 'anjali@gmail.com');
+INSERT INTO customer VALUES (seq_cust_id.NEXTVAL, 'Suresh Kumar', '9678123456', 'suresh@gmail.com');
+INSERT INTO customer VALUES (seq_cust_id.NEXTVAL, 'Pooja Nair', '9789123456', 'pooja@gmail.com');
+
+
+-------------------INSERTION IN ACCOUNTS TABLE-------------------------
+
+INSERT INTO accounts VALUES (seq_acc_id.NEXTVAL, 1, 10000);
+INSERT INTO accounts VALUES (seq_acc_id.NEXTVAL, 2, 15000);
+INSERT INTO accounts VALUES (seq_acc_id.NEXTVAL, 3, 8000);
+INSERT INTO accounts VALUES (seq_acc_id.NEXTVAL, 4, 12000);
+INSERT INTO accounts VALUES (seq_acc_id.NEXTVAL, 5, 20000);
+INSERT INTO accounts VALUES (seq_acc_id.NEXTVAL, 6, 9500);
+INSERT INTO accounts VALUES (seq_acc_id.NEXTVAL, 7, 18000);
+INSERT INTO accounts VALUES (seq_acc_id.NEXTVAL, 8, 11000);
+INSERT INTO accounts VALUES (seq_acc_id.NEXTVAL, 9, 7000);
+INSERT INTO accounts VALUES (seq_acc_id.NEXTVAL, 10, 25000);
+
+----------------------------------------------------------------------------------------------------------
+---select*from customer;
+---select*from accounts;
+
+----------------------------------------------------------------------------------------------------------
+--------------------TRIGGER--------------------
+
+CREATE OR REPLACE TRIGGER trans_trigger 
+AFTER UPDATE OF acc_balance ON accounts
+FOR EACH ROW 
+
+BEGIN 
+
+    IF :NEW.acc_balance > :OLD.acc_balance THEN 
+    INSERT INTO transactions 
+    VALUES(
+           seq_trans_id.NEXTVAL,
+           'DEPOSIT',
+           :NEW.acc_id,
+           :NEW.acc_balance - :OLD.acc_balance,
+           SYSDATE
+    );
+    
+    ELSE 
+    INSERT INTO transactions 
+    VALUES(
+           seq_trans_id.NEXTVAL,
+           'WITHDRAW',
+           :NEW.acc_id,
+           :OLD.acc_balance-:NEW.acc_balance,
+           SYSDATE
+    );
+     END IF;
+END;
+/
+
+
+-----------------------CHECK TRANSACTION LOGIC---------------
+/*
+
+UPDATE accounts
+SET acc_balance = acc_balance + 3000
+WHERE acc_id = 1001;
+
+UPDATE accounts
+SET acc_balance = acc_balance - 1500
+WHERE acc_id = 1001;
+
+SELECT * FROM transactions;
+
+*/
+----------------------------------------------------------------------------------------------------------
+
+
+-------------------DEPOSIT PROCEDURE------------------------------
+
+CREATE OR REPLACE PROCEDURE deposit_money (
+    p_acc_id IN NUMBER,     -- account id
+    p_amount IN NUMBER      -- amount to deposit
+)
+IS
+BEGIN
+    UPDATE accounts
+    SET acc_balance = acc_balance + p_amount
+    WHERE acc_id = p_acc_id;
+
+    COMMIT;
+END;
+/
+----------------CHECK DEPOSIT----------------------------
+/*
+
+-- Deposit 2000 into account 1001
+EXEC deposit_money(1001, 3000);
+
+-- Check new balance
+SELECT * FROM accounts WHERE acc_id = 1001;
+
+-- Check transactions
+SELECT * FROM transactions WHERE acc_id = 1001;
+--------------------------------------------------
+
+*/
+
+-----------------------WITHDRAW PROCEDURE---------------------------------
+
+CREATE OR REPLACE PROCEDURE withdraw_money(
+  p_acc_id NUMBER,
+  p_amount NUMBER
+)
+IS 
+
+V_balance NUMBER;
+
+BEGIN 
+
+     SELECT acc_balance into V_balance
+     FROM accounts 
+     WHERE acc_id = p_acc_id;
+     
+     IF V_balance >= p_amount THEN
+     UPDATE accounts
+     SET acc_balance = acc_balance - p_amount
+     WHERE acc_id = p_acc_id;
+     COMMIT;
+     
+     ELSE
+     RAISE_APPLICATION_ERROR(-20001,'INSUFFICIENT ACCOUNT BALANCE');
+     
+     
+     END IF;
+     
+END;
+/
+--------------------CHECK-----------------
+
+/*
+-- Valid withdrawal
+EXEC withdraw_money(1001, 5000);
+
+
+
+SELECT*FROM accounts;
+SELECT*FROM transactions;
+     
+*/
+----------------------------------------------------------------------------------------------------------
+
+
+-------------------ACCOUNT BALANCE INQUIRY---------------------
+
+CREATE OR REPLACE FUNCTION balance_inquiry(
+   f_acc_id IN NUMBER
+) RETURN NUMBER
+IS 
+V_balance NUMBER;
+ 
+BEGIN
+ 
+ SELECT acc_balance INTO V_balance
+ FROM accounts
+ WHERE acc_id = f_acc_id;
+ 
+RETURN V_balance;
+END;
+/
+--------------------------------CHECK------------
+
+
+--SELECT balance_inquiry(1001) AS balance FROM dual;
+
+

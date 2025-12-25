@@ -1,0 +1,221 @@
+----------------------------------------------------------------
+-- 1. DEPARTMENT TABLE
+----------------------------------------------------------------
+CREATE TABLE departments (
+    dept_id NUMBER PRIMARY KEY,
+    dept_name VARCHAR2(50)
+);
+----------------------------------------------------------------
+
+
+----------------------------------------------------------------
+-- 2. EMPLOYEE TABLE
+-- FK: dept_id references departments
+----------------------------------------------------------------
+CREATE TABLE employees (
+    emp_id NUMBER PRIMARY KEY,
+    emp_name VARCHAR2(100),
+    basic_salary NUMBER,
+    dept_id NUMBER,
+    CONSTRAINT fk_dept
+        FOREIGN KEY (dept_id)
+        REFERENCES departments(dept_id)
+);
+----------------------------------------------------------------
+
+
+----------------------------------------------------------------
+-- 3. SALARY DETAILS TABLE
+-- Stores monthly payslip data
+----------------------------------------------------------------
+CREATE TABLE salary_details (
+    salary_id NUMBER PRIMARY KEY,
+    emp_id NUMBER,
+    hra NUMBER,
+    bonus NUMBER,
+    tax NUMBER,
+    net_salary NUMBER,
+    salary_month DATE,
+    CONSTRAINT fk_emp
+        FOREIGN KEY (emp_id)
+        REFERENCES employees(emp_id)
+);
+----------------------------------------------------------------
+
+
+----------------------------------------------------------------
+-- 4. SEQUENCES
+----------------------------------------------------------------
+CREATE SEQUENCE seq_dept START WITH 1 INCREMENT BY 1;
+CREATE SEQUENCE seq_emp START WITH 101 INCREMENT BY 1;
+CREATE SEQUENCE seq_salary START WITH 1 INCREMENT BY 1;
+----------------------------------------------------------------
+
+
+----------------------------------------------------------------
+-- 5. INSERT DATA INTO DEPARTMENTS
+----------------------------------------------------------------
+INSERT INTO departments VALUES (seq_dept.NEXTVAL, 'HR');
+INSERT INTO departments VALUES (seq_dept.NEXTVAL, 'IT');
+INSERT INTO departments VALUES (seq_dept.NEXTVAL, 'Finance');
+INSERT INTO departments VALUES (seq_dept.NEXTVAL, 'Sales');
+----------------------------------------------------------------
+
+
+----------------------------------------------------------------
+-- 6. INSERT DATA INTO EMPLOYEES (10 RECORDS)
+----------------------------------------------------------------
+INSERT INTO employees VALUES (seq_emp.NEXTVAL, 'Amit Sharma', 30000, 1);
+INSERT INTO employees VALUES (seq_emp.NEXTVAL, 'Neha Verma', 40000, 2);
+INSERT INTO employees VALUES (seq_emp.NEXTVAL, 'Rohit Singh', 35000, 2);
+INSERT INTO employees VALUES (seq_emp.NEXTVAL, 'Priya Mehta', 28000, 1);
+INSERT INTO employees VALUES (seq_emp.NEXTVAL, 'Karan Patel', 50000, 3);
+INSERT INTO employees VALUES (seq_emp.NEXTVAL, 'Sneha Joshi', 45000, 2);
+INSERT INTO employees VALUES (seq_emp.NEXTVAL, 'Vikas Gupta', 38000, 4);
+INSERT INTO employees VALUES (seq_emp.NEXTVAL, 'Anjali Rao', 42000, 3);
+INSERT INTO employees VALUES (seq_emp.NEXTVAL, 'Suresh Kumar', 32000, 4);
+INSERT INTO employees VALUES (seq_emp.NEXTVAL, 'Pooja Nair', 60000, 3);
+----------------------------------------------------------------
+
+
+----------------------------------------------------------------
+-- 7. FUNCTION: TAX CALCULATION
+----------------------------------------------------------------
+CREATE OR REPLACE FUNCTION calculate_tax (
+    p_basic NUMBER
+) RETURN NUMBER
+IS
+BEGIN
+    IF p_basic <= 30000 THEN
+        RETURN p_basic * 0.05;
+    ELSIF p_basic <= 50000 THEN
+        RETURN p_basic * 0.10;
+    ELSE
+        RETURN p_basic * 0.15;
+    END IF;
+END;
+/
+----------------------------------------------------------------
+
+
+----------------------------------------------------------------
+-- 8. PACKAGE SPECIFICATION
+----------------------------------------------------------------
+CREATE OR REPLACE PACKAGE payroll_pkg AS
+    PROCEDURE calculate_salary (
+        p_emp_id NUMBER,
+        p_bonus NUMBER
+    );
+END payroll_pkg;
+/
+----------------------------------------------------------------
+
+
+----------------------------------------------------------------
+-- 9. PACKAGE BODY
+----------------------------------------------------------------
+CREATE OR REPLACE PACKAGE BODY payroll_pkg AS
+
+PROCEDURE calculate_salary (
+    p_emp_id NUMBER,
+    p_bonus NUMBER
+)
+IS
+    v_basic NUMBER;
+    v_hra NUMBER;
+    v_tax NUMBER;
+    v_net NUMBER;
+BEGIN
+    -- Get basic salary
+    SELECT basic_salary
+    INTO v_basic
+    FROM employees
+    WHERE emp_id = p_emp_id;
+
+    -- Salary calculations
+    v_hra := v_basic * 0.20;
+    v_tax := calculate_tax(v_basic);
+    v_net := v_basic + v_hra + p_bonus - v_tax;
+
+    -- Insert payslip
+    INSERT INTO salary_details
+    VALUES (
+        seq_salary.NEXTVAL,
+        p_emp_id,
+        v_hra,
+        p_bonus,
+        v_tax,
+        v_net,
+        SYSDATE
+    );
+END;
+
+END payroll_pkg;
+/
+----------------------------------------------------------------
+
+
+----------------------------------------------------------------
+-- 10. TRIGGER: SALARY AUDIT
+----------------------------------------------------------------
+CREATE OR REPLACE TRIGGER salary_audit_trigger
+AFTER INSERT ON salary_details
+FOR EACH ROW
+BEGIN
+    DBMS_OUTPUT.PUT_LINE(
+        'Salary generated for Employee ID: ' || :NEW.emp_id
+    );
+END;
+/
+----------------------------------------------------------------
+
+
+----------------------------------------------------------------
+-- 11. CURSOR: DEPARTMENT-WISE SALARY REPORT
+----------------------------------------------------------------
+DECLARE
+    CURSOR salary_cur IS
+        SELECT d.dept_name, e.emp_name, s.net_salary
+        FROM departments d
+        JOIN employees e ON d.dept_id = e.dept_id
+        JOIN salary_details s ON e.emp_id = s.emp_id;
+
+    v_rec salary_cur%ROWTYPE;
+BEGIN
+    OPEN salary_cur;
+    LOOP
+        FETCH salary_cur INTO v_rec;
+        EXIT WHEN salary_cur%NOTFOUND;
+        DBMS_OUTPUT.PUT_LINE(
+            v_rec.dept_name || ' - ' ||
+            v_rec.emp_name || ' : ' ||
+            v_rec.net_salary
+        );
+    END LOOP;
+    CLOSE salary_cur;
+END;
+/
+----------------------------------------------------------------
+
+
+----------------------------------------------------------------
+-- 12. TEST CASES
+----------------------------------------------------------------
+
+-- Generate salary
+BEGIN
+    payroll_pkg.calculate_salary(101, 5000);
+    payroll_pkg.calculate_salary(102, 7000);
+    payroll_pkg.calculate_salary(103, 3000);
+END;
+/
+
+-- View payslips
+SELECT * FROM salary_details;
+
+-- Department-wise report
+SELECT d.dept_name, e.emp_name, s.net_salary
+FROM departments d
+JOIN employees e ON d.dept_id = e.dept_id
+JOIN salary_details s ON e.emp_id = s.emp_id;
+----------------------------------------------------------------
